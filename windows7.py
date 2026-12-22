@@ -28,10 +28,8 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals
 # { "username": {"password": "...", "installed": ["snake", ...], "drive": "Win7_Drive_<username>"} }
 USERS_FILE = os.path.join(SCRIPT_DIR, "users.json")
 
-# Normal password: works at login for any existing account
-NORMAL_PASSWORD = "p@ssw0rd"
-# Master password: logs in to any existing account without its password
-MASTER_PASSWORD = "win"
+# Password for all accounts
+PASSWORD = "win"
 
 
 def load_users():
@@ -1633,14 +1631,14 @@ def show_login():
             return
         users = load_users()
         if username in users:
-            if password != NORMAL_PASSWORD and password != MASTER_PASSWORD and users[username].get("password", "") != password:
+            if password != PASSWORD:
                 status.config(text="Incorrect password. Try again.")
                 password_entry.delete(0, "end")
                 password_entry.focus_set()
                 return
         else:
-            # Any new username is registered automatically with the normal password
-            users[username] = {"password": NORMAL_PASSWORD, "installed": [],
+            # Any new username is registered automatically with the shared password
+            users[username] = {"password": PASSWORD, "installed": [],
                                "drive": os.path.basename(user_drive(username))}
             save_users(users)
             os.makedirs(user_drive(username), exist_ok=True)
