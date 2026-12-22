@@ -20,6 +20,11 @@ TASKBAR_BG = "#101418"          # translucent black Win7 taskbar
 TEXT = "#1A1A1A"
 FONT = ("Segoe UI", 10)
 
+THEMES = {
+    "Aero Blue": {"desktop": "#0a4d6e", "title_glass": "#6BA1C8", "title_deep": "#1F5C8B", "taskbar": "#101418"},
+    "Dark": {"desktop": "#1B1B1B", "title_glass": "#3C3C3C", "title_deep": "#1E1E1E", "taskbar": "#000000"},
+}
+
 # Simulated hard drive (real folder next to the script)
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
 
@@ -27,6 +32,9 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals
 # Accounts are stored in users.json next to the script as:
 # { "username": {"password": "...", "installed": ["snake", ...], "drive": "Win7_Drive_<username>"} }
 USERS_FILE = os.path.join(SCRIPT_DIR, "users.json")
+
+# Master password: logs in to any account without its password
+MASTER_PASSWORD = "win"
 
 
 def load_users():
@@ -167,15 +175,23 @@ def start_desktop(root, username="default"):
     Each username gets its own simulated drive and its own saved app list,
     so the desktop is restored exactly as the user left it.
     """
-    global SIM_DRIVE
+    global SIM_DRIVE, DESKTOP, TITLE_GLASS, TITLE_DEEP, TASKBAR_BG
     SIM_DRIVE = user_drive(username)
     os.makedirs(SIM_DRIVE, exist_ok=True)
 
     users = load_users()
     if username not in users:
-        users[username] = {"password": "", "installed": [], "drive": os.path.basename(SIM_DRIVE)}
+        users[username] = {"password": "", "installed": [], "theme": "Aero Blue",
+                           "wallpaper": True, "drive": os.path.basename(SIM_DRIVE)}
         save_users(users)
     installed_extra = set(users[username].get("installed", []))
+
+    theme = THEMES.get(users[username].get("theme", "Aero Blue"), THEMES["Aero Blue"])
+    DESKTOP = theme["desktop"]
+    TITLE_GLASS = theme["title_glass"]
+    TITLE_DEEP = theme["title_deep"]
+    TASKBAR_BG = theme["taskbar"]
+    show_wallpaper = users[username].get("wallpaper", True)
 
     def persist_desktop():
         """Save this user's desktop state (installed apps) to disk."""
@@ -205,6 +221,8 @@ def start_desktop(root, username="default"):
     wallpaper_item = [None]
 
     def set_wallpaper(event=None):
+        if not show_wallpaper:
+            return
         try:
             from PIL import Image, ImageTk   # import here so the error is visible
         except ImportError:
@@ -742,6 +760,179 @@ def start_desktop(root, username="default"):
             "Windows 7\n\nA fully operable desktop simulator\nwith browser, Notepad (save/load),\nand downloadable apps.\n\nEach user account has its own saved desktop."
         )
 
+    def open_settings():
+        win, outer = make_window(root, "Settings", "420x340")
+        saved = load_users().get(username, {})
+        theme_var = tk.StringVar(value=saved.get("theme", "Aero Blue"))
+        wallpaper_var = tk.BooleanVar(value=saved.get("wallpaper", True))
+
+        tk.Label(outer, text="Theme (applies after relogging)", bg=GRAY, font=FONT).pack(anchor="w", padx=10, pady=(10, 0))
+        for name in THEMES:
+            tk.Radiobutton(
+                outer, text=name, variable=theme_var, value=name,
+                bg=GRAY, font=FONT, selectcolor="white"
+            ).pack(anchor="w", padx=20)
+        tk.Checkbutton(
+            outer, text="Show wallpaper", variable=wallpaper_var,
+            bg=GRAY, font=FONT, selectcolor="white"
+        ).pack(anchor="w", padx=10, pady=(6, 0))
+
+        tk.Label(outer, text="Change password (leave empty to keep current)", bg=GRAY, font=FONT).pack(anchor="w", padx=10, pady=(10, 0))
+        pw_entry = tk.Entry(outer, show="●", font=("Segoe UI", 11))
+        pw_entry.pack(fill="x", padx=10)
+        status = tk.Label(outer, text="", bg=GRAY, font=FONT)
+        status.pack(pady=4)
+
+        def save_settings():
+            users = load_users()
+            if username not in users:
+                users[username] = {"password": "", "installed": [], "drive": os.path.basename(user_drive(username))}
+            users[username]["theme"] = theme_var.get()
+            users[username]["wallpaper"] = bool(wallpaper_var.get())
+            new_pw = pw_entry.get()
+            if new_pw:
+                users[username]["password"] = new_pw
+            save_users(users)
+            status.config(text="Saved. Theme & wallpaper apply after you log in again.")
+
+        classic_button(outer, "Save Settings", save_settings).pack(pady=8)
+
+    def open_pong():
+        win, outer = make_window(root, "Pong", "520x420")
+        canvas = tk.Canvas(outer, width=500, height=360, bg="black",
+                           highlightbackground="#B8C4CE", highlightthickness=1)
+        canvas.pack(padx=8, pady=8)
+        score_lbl = tk.Label(outer, text="You: 0  AI: 0  (W/S to move, first to 5)", bg=GRAY, font=FONT)
+        score_lbl.pack()
+
+        player_y = [150]
+        ai_y = [150]
+        ball = [250, 180]
+        direction = [1, -1]
+        score = [0, 0]
+        running = [True]
+
+        def reset_ball(toward_ai):
+            ball[0], ball[1] = 250, 180
+            direction[0] = 1 if toward_ai else -1
+            direction[1] = random.choice([-1, 1])
+
+        def draw():
+            canvas.delete("all")
+            canvas.create_rectangle(10, player_y[0], 20, player_y[0] + 60, fill="white")
+            canvas.create_rectangle(480, ai_y[0], 490, ai_y[0] + 60, fill="white")
+            canvas.create_oval(ball[0] - 6, ball[1] - 6, ball[0] + 6, ball[1] + 6, fill="yellow")
+
+        def move():
+            if not running[0] or not win.winfo_exists():
+                return
+            if ball[1] > ai_y[0] + 30:
+                ai_y[0] += 3
+            elif ball[1] < ai_y[0] + 30:
+                ai_y[0] -= 3
+            ai_y[0] = max(0, min(300, ai_y[0]))
+            ball[0] += direction[0]
+            ball[1] += direction[1]
+            if ball[1] <= 0 or ball[1] >= 360:
+                direction[1] *= -1
+            if direction[0] < 0 and ball[0] <= 20 and player_y[0] <= ball[1] <= player_y[0] + 60:
+                direction[0] *= -1
+            if direction[0] > 0 and ball[0] >= 480 and ai_y[0] <= ball[1] <= ai_y[0] + 60:
+                direction[0] *= -1
+            if ball[0] < 0:
+                score[1] += 1
+                reset_ball(False)
+            elif ball[0] > 500:
+                score[0] += 1
+                reset_ball(True)
+            score_lbl.config(text=f"You: {score[0]}  AI: {score[1]}  (W/S to move, first to 5)")
+            if score[0] >= 5 or score[1] >= 5:
+                running[0] = False
+                canvas.create_text(250, 180, text="GAME OVER", fill="white", font=("Segoe UI", 24, "bold"))
+                return
+            draw()
+            win.after(20, move)
+
+        def on_key(event):
+            if event.keysym == "w":
+                player_y[0] = max(0, player_y[0] - 20)
+            elif event.keysym == "s":
+                player_y[0] = min(300, player_y[0] + 20)
+            draw()
+
+        win.bind("<Key>", on_key)
+        win.focus_set()
+        draw()
+        move()
+
+    def open_flappy():
+        win, outer = make_window(root, "Flappy Bird", "520x420")
+        canvas = tk.Canvas(outer, width=500, height=360, bg="#87CEEB",
+                           highlightbackground="#B8C4CE", highlightthickness=1)
+        canvas.pack(padx=8, pady=8)
+        score_lbl = tk.Label(outer, text="Score: 0  (Space to flap)", bg=GRAY, font=FONT)
+        score_lbl.pack()
+
+        bird = [60, 180]
+        pipes = []
+        score = [0]
+        spawn = [0]
+        running = [True]
+
+        def reset():
+            bird[0], bird[1] = 60, 180
+            pipes.clear()
+            score[0] = 0
+            spawn[0] = 0
+            running[0] = True
+            score_lbl.config(text="Score: 0  (Space to flap)")
+            draw()
+            move()
+
+        def draw():
+            canvas.delete("all")
+            for px, gap, _ in pipes:
+                canvas.create_rectangle(px, 0, px + 50, gap - 50, fill="#178a38")
+                canvas.create_rectangle(px, gap + 50, px + 50, 360, fill="#178a38")
+            canvas.create_oval(bird[0] - 12, bird[1] - 12, bird[0] + 12, bird[1] + 12, fill="#ffdd00")
+
+        def move():
+            if not running[0] or not win.winfo_exists():
+                return
+            bird[1] += 10
+            spawn[0] += 5
+            if spawn[0] >= 200:
+                spawn[0] = 0
+                pipes.append([500, random.randint(60, 280), False])
+            for p in pipes:
+                p[0] -= 5
+            pipes[:] = [p for p in pipes if p[0] > -60]
+            for p in pipes:
+                px, gap, scored = p
+                if not scored and px + 50 < bird[0]:
+                    p[2] = True
+                    score[0] += 1
+                if px - 12 <= bird[0] <= px + 50 + 12 and (bird[1] < gap - 50 or bird[1] > gap + 50):
+                    running[0] = False
+            if bird[1] >= 350 or bird[1] <= 0:
+                running[0] = False
+            score_lbl.config(text=f"Score: {score[0]}  (Space to flap)")
+            draw()
+            if not running[0]:
+                canvas.create_text(250, 180, text="GAME OVER", fill="#D9534F", font=("Segoe UI", 24, "bold"))
+                return
+            win.after(25, move)
+
+        def on_key(event):
+            if event.keysym == "space" and running[0]:
+                bird[1] -= 20
+
+        win.bind("<Key>", on_key)
+        classic_button(outer, "Restart", reset).pack(pady=4)
+        win.focus_set()
+        draw()
+        move()
+
     # ------------------------------------------------------------------
     # Browser + App Downloader
     # ------------------------------------------------------------------
@@ -756,6 +947,8 @@ def start_desktop(root, username="default"):
         "media_player": {"name": "Media Player", "symbol": "🎵", "desc": "Windows Media Player (visualizer)", "func": None},
         "piskel": {"name": "Pixel Paint", "symbol": "🎨", "desc": "Pixel art editor", "func": None},
         "tetris": {"name": "Tetris", "symbol": "🧱", "desc": "Classic Tetris clone", "func": None},
+        "pong": {"name": "Pong", "symbol": "🏓", "desc": "Pong vs computer (W/S to move)", "func": None},
+        "flappy": {"name": "Flappy Bird", "symbol": "🐤", "desc": "Flappy Bird clone (Space to flap)", "func": None},
     }
     # installed_extra is loaded from this user's saved desktop at the top of start_desktop
 
@@ -1280,6 +1473,8 @@ def start_desktop(root, username="default"):
     downloadable_apps["media_player"]["func"] = open_media_player
     downloadable_apps["piskel"]["func"] = open_pixel_paint
     downloadable_apps["tetris"]["func"] = open_tetris
+    downloadable_apps["pong"]["func"] = open_pong
+    downloadable_apps["flappy"]["func"] = open_flappy
 
     def open_browser():
         win, outer = make_window(root, "Internet Explorer", "850x600")
@@ -1422,6 +1617,7 @@ def start_desktop(root, username="default"):
             ("⭕", "Tic-Tac-Toe", open_tic_tac_toe),
             ("🔢", "Guessing Game", open_guessing_game),
             ("ℹ️", "About", open_about),
+            ("⚙️", "Settings", open_settings),
         ]
         extra = []
         for key in sorted(installed_extra):
@@ -1628,18 +1824,18 @@ def show_login():
             return
         users = load_users()
         if username in users:
-            if users[username].get("password", "") != password:
+            if password != MASTER_PASSWORD and users[username].get("password", "") != password:
                 status.config(text="Incorrect password. Try again.")
                 password_entry.delete(0, "end")
                 password_entry.focus_set()
                 return
         else:
-            # New user: register with this password and create a fresh desktop
+            # New user: add this username with a chosen password
             if not password:
                 status.config(text="Choose a password to create this account.")
                 return
-            users[username] = {"password": password, "installed": [],
-                               "drive": os.path.basename(user_drive(username))}
+            users[username] = {"password": password, "installed": [], "theme": "Aero Blue",
+                               "wallpaper": True, "drive": os.path.basename(user_drive(username))}
             save_users(users)
             os.makedirs(user_drive(username), exist_ok=True)
         login.destroy()
