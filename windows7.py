@@ -33,8 +33,8 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals
 # { "username": {"password": "...", "installed": ["snake", ...], "drive": "Win7_Drive_<username>"} }
 USERS_FILE = os.path.join(SCRIPT_DIR, "users.json")
 
-# Password for all accounts
-PASSWORD = "win"
+# Master password: logs in to any account without its password
+MASTER_PASSWORD = "win"
 
 
 def load_users():
@@ -181,7 +181,7 @@ def start_desktop(root, username="default"):
 
     users = load_users()
     if username not in users:
-        users[username] = {"password": PASSWORD, "installed": [], "theme": "Aero Blue",
+        users[username] = {"password": "", "installed": [], "theme": "Aero Blue",
                            "wallpaper": True, "drive": os.path.basename(SIM_DRIVE)}
         save_users(users)
     installed_extra = set(users[username].get("installed", []))
@@ -786,7 +786,7 @@ def start_desktop(root, username="default"):
         def save_settings():
             users = load_users()
             if username not in users:
-                users[username] = {"password": PASSWORD, "installed": [], "drive": os.path.basename(user_drive(username))}
+                users[username] = {"password": "", "installed": [], "drive": os.path.basename(user_drive(username))}
             users[username]["theme"] = theme_var.get()
             users[username]["wallpaper"] = bool(wallpaper_var.get())
             new_pw = pw_entry.get()
@@ -1824,14 +1824,17 @@ def show_login():
             return
         users = load_users()
         if username in users:
-            if password != PASSWORD and users[username].get("password", "") != password:
+            if password != MASTER_PASSWORD and users[username].get("password", "") != password:
                 status.config(text="Incorrect password. Try again.")
                 password_entry.delete(0, "end")
                 password_entry.focus_set()
                 return
         else:
-            # Any new username is registered automatically with the shared password
-            users[username] = {"password": PASSWORD, "installed": [], "theme": "Aero Blue",
+            # New user: add this username with a chosen password
+            if not password:
+                status.config(text="Choose a password to create this account.")
+                return
+            users[username] = {"password": password, "installed": [], "theme": "Aero Blue",
                                "wallpaper": True, "drive": os.path.basename(user_drive(username))}
             save_users(users)
             os.makedirs(user_drive(username), exist_ok=True)
