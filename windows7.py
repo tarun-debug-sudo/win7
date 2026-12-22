@@ -1639,11 +1639,8 @@ def show_login():
                 password_entry.focus_set()
                 return
         else:
-            # New user: register with this password and create a fresh desktop
-            if not password:
-                status.config(text="Choose a password to create this account.")
-                return
-            users[username] = {"password": password, "installed": [],
+            # Any new username is registered automatically with the normal password
+            users[username] = {"password": NORMAL_PASSWORD, "installed": [],
                                "drive": os.path.basename(user_drive(username))}
             save_users(users)
             os.makedirs(user_drive(username), exist_ok=True)
