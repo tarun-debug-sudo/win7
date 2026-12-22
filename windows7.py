@@ -28,9 +28,6 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals
 # { "username": {"password": "...", "installed": ["snake", ...], "drive": "Win7_Drive_<username>"} }
 USERS_FILE = os.path.join(SCRIPT_DIR, "users.json")
 
-# Master password: logs in to any existing account without its password
-MASTER_PASSWORD = "win"
-
 
 def load_users():
     try:
@@ -1630,13 +1627,7 @@ def show_login():
             status.config(text="Enter a username.")
             return
         users = load_users()
-        if username in users:
-            if password != MASTER_PASSWORD and users[username].get("password", "") != password:
-                status.config(text="Incorrect password. Try again.")
-                password_entry.delete(0, "end")
-                password_entry.focus_set()
-                return
-        else:
+        if username not in users:
             # New user: register with this password and create a fresh desktop
             if not password:
                 status.config(text="Choose a password to create this account.")
